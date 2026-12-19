@@ -6,7 +6,6 @@
 <meta name="claude:search" content="بازی تنیس روی میز واقع‌گرایانه برای هدست Meta Quest 2 با دسته‌های Touch. شامل حریف هوش مصنوعی با سه سطح سختی، امتیازدهی رسمی تا ۱۱ و لرزش دسته. در مرورگر دسکتاپ هم با ماوس قابل بازی است. مشابه بازی‌های Eleven Table Tennis و Pong.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#070b14">
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#070b14;--fg:#0b1220;--card:rgba(255,255,255,.9);--ac:#e8590c;--mut:#4a5568;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--fg:#eaf1ff;--card:rgba(10,16,30,.86);--ac:#ffb020;--mut:#9fb0cc}}
@@ -35,7 +34,8 @@ button:disabled{opacity:.5;cursor:default}
 <p id="note">برای VR این صفحه را در Meta Quest Browser باز کن.</p>
 </div></div>
 <div id="hint" style="display:none">کلیک یا Space = سرویس • ماوس یا کلیدهای جهت‌دار/WASD = حرکت راکت • R = شروع دوباره</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
+<script>if(!window.THREE){var n=document.getElementById("note");if(n)n.textContent="Three.js بارگذاری نشد؛ فایل three.min.js باید کنار index.html آپلود شده باشد.";}</script>
 <script>
 const T=THREE,TT=0.76,HL=1.37,HW=0.7625,NET=0.1525,R=0.02,G=9.81;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),opp=s=>s==='p'?'a':'p';
