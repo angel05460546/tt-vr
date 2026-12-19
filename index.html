@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تنیس روی میز VR</title>
+<meta name="claude:search" content="بازی تنیس روی میز واقع‌گرایانه برای هدست Meta Quest 2 با دسته‌های Touch. شامل حریف هوش مصنوعی با سه سطح سختی، امتیازدهی رسمی تا ۱۱ و لرزش دسته. در مرورگر دسکتاپ هم با ماوس قابل بازی است. مشابه بازی‌های Eleven Table Tennis و Pong.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#070b14">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070b14;--fg:#0b1220;--card:rgba(255,255,255,.9);--ac:#e8590c;--mut:#4a5568;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--fg:#eaf1ff;--card:rgba(10,16,30,.86);--ac:#ffb020;--mut:#9fb0cc}}
+:root[data-theme="dark"]{--fg:#eaf1ff;--card:rgba(10,16,30,.86);--ac:#ffb020;--mut:#9fb0cc}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;font-family:Vazirmatn,Tahoma,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+#card{background:var(--card);color:var(--fg);border-radius:20px;padding:24px;max-width:440px;width:100%;backdrop-filter:blur(10px);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+h1{margin:0 0 6px;font-size:28px;font-weight:900}
+p{margin:6px 0;color:var(--mut);font-size:14px;line-height:1.8}
+.row{display:flex;gap:8px;margin:14px 0}
+button{font:inherit;border:0;border-radius:12px;padding:12px 14px;cursor:pointer;font-weight:700;background:rgba(127,127,127,.2);color:var(--fg);flex:1}
+button.on{background:var(--ac);color:#111}
+button.big{background:var(--ac);color:#111;width:100%;font-size:16px;margin-top:6px}
+button:disabled{opacity:.5;cursor:default}
+</style>
+</head>
+<body>
+<div id="ov"><div id="card">
+<h1>🏓 تنیس روی میز</h1>
+<p>با دسته‌های Touch کوئست ۲ بازی کن. ماشه = سرویس. راکت رو مثل راکت واقعی بچرخون و ضربه بزن؛ هر چه سریع‌تر بزنی، توپ عمیق‌تر و تندتر می‌ره.</p>
+<div class="row" id="dif"><button data-d="easy">آسان</button><button data-d="med" class="on">متوسط</button><button data-d="pro">حرفه‌ای</button></div>
+<button class="big" id="vr">ورود به VR</button>
+<button class="big" id="pv" style="background:rgba(127,127,127,.25);color:var(--fg)">پیش‌نمایش با ماوس / لمس</button>
+<p id="note">برای VR این صفحه را در Meta Quest Browser باز کن.</p>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,TT=0.76,HL=1.37,HW=0.7625,NET=0.1525,R=0.02,G=9.81;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),opp=s=>s==='p'?'a':'p';
+const CFG={easy:{sp:1.7,err:.25,miss:.25,T:[.85,1.05]},med:{sp:2.8,err:.14,miss:.12,T:[.65,.85]},pro:{sp:4.3,err:.05,miss:.05,T:[.5,.68]}};
+let diff='med';
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x070b14);scene.fog=new T.Fog(0x070b14,7,18);
+const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.05,50);
+const rig=new T.Group();rig.position.set(0,0,1.55);rig.add(camera);scene.add(rig);
+function deskCam(){camera.position.set(0,1.35,.5);rig.updateMatrixWorld(true);camera.lookAt(0,.65,-.3);}
+deskCam();
+// lights
+scene.add(new T.HemisphereLight(0xbcd0ff,0x101018,.6));
+const sp=new T.SpotLight(0xffffff,1.5,0,.85,.7);sp.position.set(0,3.6,0);sp.target.position.set(0,0,0);scene.add(sp,sp.target);
+const pl=new T.PointLight(0x2dd4ff,.6,10);pl.position.set(0,2,-3);scene.add(pl);
+// helpers
+function tex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.anisotropy=4;return t;}
+// room
+const floor=new T.Mesh(new T.PlaneGeometry(24,24),new T.MeshStandardMaterial({color:0x121a2b,roughness:.35,metalness:.2}));floor.rotation.x=-Math.PI/2;scene.add(floor);
+const wall=new T.Mesh(new T.PlaneGeometry(24,8),new T.MeshStandardMaterial({color:0x0c1220,roughness:.9}));wall.position.set(0,4,-4.2);scene.add(wall);
+const led=new T.MeshBasicMaterial({color:0x2dd4ff});
+[[0,.04,-4.15,10,.05,.05],[-4.5,2,-4.15,.05,4,.05],[4.5,2,-4.15,.05,4,.05],[0,4,-4.15,9,.05,.05]].forEach(a=>{const m=new T.Mesh(new T.BoxGeometry(a[3],a[4],a[5]),led);m.position.set(a[0],a[1],a[2]);scene.add(m);});
+const court=new T.LineLoop(new T.BufferGeometry().setFromPoints([[-2.2,.003,-3.4],[2.2,.003,-3.4],[2.2,.003,3.4],[-2.2,.003,3.4]].map(a=>new T.Vector3(...a))),new T.LineBasicMaterial({color:0x2dd4ff}));scene.add(court);
+// table
+const tableTex=tex(512,1024,(g,w,h)=>{g.fillStyle='#154a96';g.fillRect(0,0,w,h);g.strokeStyle='#fff';g.lineWidth=9;g.strokeRect(5,5,w-10,h-10);g.lineWidth=4;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.stroke();});
+const top=new T.Mesh(new T.PlaneGeometry(1.525,2.74),new T.MeshStandardMaterial({map:tableTex,roughness:.35,metalness:.05}));top.rotation.x=-Math.PI/2;top.position.y=TT+.001;scene.add(top);
+const body=new T.Mesh(new T.BoxGeometry(1.525,.03,2.74),new T.MeshStandardMaterial({color:0x0d2e63,roughness:.5}));body.position.y=TT-.015;scene.add(body);
+const legM=new T.MeshStandardMaterial({color:0x1b1f2a,metalness:.6,roughness:.4});
+[[-.68,-1.2],[.68,-1.2],[-.68,1.2],[.68,1.2]].forEach(a=>{const l=new T.Mesh(new T.BoxGeometry(.06,TT-.03,.06),legM);l.position.set(a[0],(TT-.03)/2,a[1]);scene.add(l);});
+const netTex=tex(256,32,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='rgba(20,20,20,.55)';g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;for(let x=0;x<w;x+=6){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();}for(let y=0;y<h;y+=6){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}g.fillStyle='#fff';g.fillRect(0,0,w,4);});
+const net=new T.Mesh(new T.PlaneGeometry(1.83,NET),new T.MeshBasicMaterial({map:netTex,transparent:true,side:T.DoubleSide}));net.position.set(0,TT+NET/2,0);scene.add(net);
+[-.915,.915].forEach(x=>{const p=new T.Mesh(new T.CylinderGeometry(.01,.01,NET+.02,10),legM);p.position.set(x,TT+NET/2,0);scene.add(p);});
+// ball
+const ballM=new T.Mesh(new T.SphereGeometry(.021,24,16),new T.MeshStandardMaterial({color:0xfff4dc,roughness:.35,emissive:0x332a18}));scene.add(ballM);
+const shadow=new T.Mesh(new T.CircleGeometry(.025,16),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.4}));shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+// paddles
+function makePaddle(col){const g=new T.Group();const wood=new T.MeshStandardMaterial({color:0xc89a5b,roughness:.7});
+const core=new T.Mesh(new T.CylinderGeometry(.085,.085,.009,32).rotateZ(Math.PI/2),wood);
+const red=new T.Mesh(new T.CylinderGeometry(.083,.083,.004,32).rotateZ(Math.PI/2),new T.MeshStandardMaterial({color:col,roughness:.6}));red.position.x=.0065;
+const blk=new T.Mesh(new T.CylinderGeometry(.083,.083,.004,32).rotateZ(Math.PI/2),new T.MeshStandardMaterial({color:0x151515,roughness:.7}));blk.position.x=-.0065;
+const h=new T.Mesh(new T.BoxGeometry(.02,.026,.1),wood);h.position.z=.13;g.add(core,red,blk,h);return g;}
+function deskPaddle(col,face){const o=new T.Group(),p=makePaddle(col);p.rotation.order='YXZ';p.rotation.set(Math.PI/2,face*Math.PI/2,0);o.add(p);scene.add(o);return o;}
+const mkPd=(r,mesh)=>({pos:new T.Vector3(0,1,1),vel:new T.Vector3(),cd:0,r,mesh,init:false,gp:null});
+const mouseP=mkPd(.2,deskPaddle(0xd7263d,1)),aiP=mkPd(.15,deskPaddle(0x2563eb,-1));
+aiP.pos.set(0,.95,-1.75);
+const vrP=[0,1].map(i=>{const c=renderer.xr.getController(i);rig.add(c);const pm=makePaddle(0xd7263d);pm.position.z=-.15;pm.visible=false;c.add(pm);
+const pd=mkPd(.14,null);pd.c=c;pd.pm=pm;
+c.addEventListener('connected',e=>{pd.gp=e.data.gamepad;pm.visible=true;});
+c.addEventListener('disconnected',()=>{pm.visible=false;pd.gp=null;});
+c.addEventListener('selectstart',onTrigger);return pd;});
+// audio
+let AC;function initAudio(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
+function snd(f,d,type,v){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.5,t+d);g.gain.setValueAtTime(v||.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(t+d);}
+function buzz(pd){const a=pd.gp&&pd.gp.hapticActuators&&pd.gp.hapticActuators[0];if(a&&a.pulse)a.pulse(.8,70);}
+// HUD
+const hudC=document.createElement('canvas');hudC.width=1024;hudC.height=512;const hudT=new T.CanvasTexture(hudC);
+const hud=new T.Mesh(new T.PlaneGeometry(2.6,1.3),new T.MeshBasicMaterial({map:hudT,transparent:true}));hud.position.set(0,2.2,-4.1);scene.add(hud);
+let msg='',lastSpeed=0;
+function drawHUD(){const g=hudC.getContext('2d'),w=1024,h=512;g.clearRect(0,0,w,h);
+const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(8,14,28,.92)');gr.addColorStop(1,'rgba(14,30,60,.92)');g.fillStyle=gr;g.beginPath();g.roundRect?g.roundRect(10,10,w-20,h-20,36):g.rect(10,10,w-20,h-20);g.fill();
+g.strokeStyle='#2dd4ff';g.lineWidth=4;g.stroke();g.textAlign='center';g.fillStyle='#8fb4ff';g.font='700 34px Vazirmatn,Tahoma,sans-serif';g.fillText('TABLE TENNIS',w/2,70);
+g.font='900 190px Vazirmatn,Tahoma,sans-serif';g.fillStyle='#fff';g.fillText(score.p+'  :  '+score.a,w/2,265);
+g.font='700 36px Vazirmatn,Tahoma,sans-serif';g.fillStyle='#ffb020';g.fillText('YOU',w/2-300,330);g.fillStyle='#6ea8ff';g.fillText('CPU',w/2+300,330);
+g.fillStyle=server==='p'?'#ffb020':'#6ea8ff';g.beginPath();g.arc(server==='p'?w/2-300:w/2+300,352,8,0,7);g.fill();
+g.fillStyle='#fff';g.font='900 44px Vazirmatn,Tahoma,sans-serif';g.direction='rtl';g.fillText(msg,w/2,425);
+g.font='400 28px Vazirmatn,Tahoma,sans-serif';g.fillStyle='#9fb0cc';g.fillText((lastSpeed?'آخرین ضربه: '+lastSpeed+' km/h  •  ':'')+'سطح: '+{easy:'آسان',med:'متوسط',pro:'حرفه‌ای'}[diff],w/2,475);g.direction='ltr';hudT.needsUpdate=true;}
+// game state
+const ball={p:new T.Vector3(0,-9,0),v:new T.Vector3(),live:false};
+let score={p:0,a:0},server='p',firstServer='p',state='ready',lastHitter='p',served=false,bounceOn={p:0,a:0},timer=0;
+function resetGame(){score={p:0,a:0};firstServer='p';server='p';lastSpeed=0;startPoint();}
+function startPoint(){ball.live=false;ballM.visible=false;shadow.visible=false;state='ready';timer=1.3;msg=server==='p'?'ماشه را بکش و سرویس بزن':'سرویس حریف...';drawHUD();}
+function spawnBall(side){ball.live=true;ballM.visible=true;ball.p.set(rnd(-.12,.12),TT+.32,side==='p'?.85:-.85);ball.v.set(0,0,0);lastHitter=side;served=true;bounceOn={p:0,a:0};state='rally';msg='';drawHUD();aiP.err=0;}
+function award(w){if(state!=='rally')return;state='point';score[w]++;const tot=score.p+score.a;
+const deuce=score.p>=10&&score.a>=10;server=deuce?(tot%2?opp(firstServer):firstServer):(Math.floor(tot/2)%2?opp(firstServer):firstServer);
+timer=2.1;const win=Math.max(score.p,score.a)>=11&&Math.abs(score.p-score.a)>=2;
+if(win){state='over';msg=score.p>score.a?'🏆 تو بردی! ماشه = بازی دوباره':'باختی؛ ماشه = بازی دوباره';snd(score.p>score.a?880:200,.6,'triangle',.3);}
+else{msg=w==='p'?'امتیاز برای تو! 🔥':'امتیاز حریف';snd(w==='p'?700:260,.35,'triangle',.25);}drawHUD();}
+let lastTrig=0;
+function onTrigger(){const n=performance.now();if(n-lastTrig<400)return;lastTrig=n;initAudio();if(state==='ready'&&server==='p')spawnBall('p');else if(state==='over')resetGame();}
+function onBounce(side){snd(520,.08,'sine',.25);if(state!=='rally')return;bounceOn[side]++;const H=lastHitter,O=opp(H);
+if(side===H){if(!(served&&bounceOn[H]===1))award(O);}else{served=false;if(bounceOn[O]>=2)award(H);}}
+function onFloor(){if(state!=='rally')return;const H=lastHitter,O=opp(H);award(bounceOn[O]>=1?H:O);}
+function registerHit(who,pd){lastHitter=who;served=false;bounceOn={p:0,a:0};lastSpeed=Math.round(ball.v.length()*3.6);snd(1100,.07,'square',.12);if(pd&&pd.gp)buzz(pd);msg='';drawHUD();}
+// hits
+const tmp=new T.Vector3(),tmp2=new T.Vector3();
+function playerHit(pd){const b=ball,pv=pd.vel.clone();if(pv.length()>7)pv.setLength(7);
+let vz=clamp(Math.min(-3.4,pv.z-Math.abs(b.v.z)*.55),-8.5,-3.4);
+let zt=Math.min(-.35-Math.min(.95,(-vz-3.4)/5*.95),b.p.z-.3);const Tm=Math.max(.25,(zt-b.p.z)/vz);
+let vx=pv.x*.8+(b.p.x-pd.pos.x)*4;vx=clamp(vx,(-.95-b.p.x)/Tm,(.95-b.p.x)/Tm);
+const vy=(TT+R-b.p.y+.5*G*Tm*Tm)/Tm+pv.y*.2;b.v.set(vx,vy,vz);registerHit('p',pd);aiP.err=rnd(-1,1)*CFG[diff].err*1.5;}
+function aiHit(){const c=CFG[diff],b=ball;let tx=rnd(-.55,.55);if(Math.random()<c.miss)tx=(Math.random()<.5?-1:1)*rnd(.85,1.1);
+const zt=rnd(.3,1.1),Tm=rnd(c.T[0],c.T[1]);b.v.set((tx-b.p.x)/Tm,(TT+R-b.p.y+.5*G*Tm*Tm)/Tm,(zt-b.p.z)/Tm);registerHit('a',null);snd(900,.07,'square',.1);}
+function updateAI(dt){const c=CFG[diff],b=ball;let tx=0,ty=.95,tz=-1.75;
+if(b.live&&state==='rally'&&lastHitter==='p'||b.live&&state==='rally'&&served&&lastHitter==='a'){
+tx=b.p.x;if(b.v.z<-.3){tx=b.p.x+b.v.x*Math.max(0,(-1.55-b.p.z)/b.v.z);}tx=clamp(tx,-1.1,1.1)+(aiP.err||0);ty=clamp(b.p.y,TT+.06,1.25);tz=clamp(b.p.z,-2,-1.1);}
+tmp.set(tx,ty,tz).sub(aiP.pos);const L=tmp.length(),st=Math.min(L,c.sp*dt);if(L>1e-4)aiP.pos.addScaledVector(tmp,st/L);
+aiP.mesh.position.copy(aiP.pos);aiP.mesh.position.y+=0;
+if(b.live&&state==='rally'&&aiP.cd<=0&&b.p.z<-.8&&bounceOn.a>=1&&b.p.distanceTo(aiP.pos)<.17&&(lastHitter==='p'||served)){aiHit();aiP.cd=.4;}
+aiP.cd-=dt;}
+// ball physics
+function stepBall(dt){const b=ball;if(!b.live)return;const pz=b.p.z,py=b.p.y;
+b.v.y-=G*dt;b.v.multiplyScalar(1-.07*dt);b.p.addScaledVector(b.v,dt);
+if(b.v.y<0&&b.p.y-R<TT&&b.p.y>TT-.12&&Math.abs(b.p.x)<HW&&Math.abs(b.p.z)<HL&&py-R>=TT-.05){b.p.y=TT+R;b.v.y=-b.v.y*.93;b.v.x*=.985;b.v.z*=.985;onBounce(b.p.z>0?'p':'a');}
+if((pz>0)!==(b.p.z>0)&&b.p.y-R<TT+NET&&b.p.y>TT-.1&&Math.abs(b.p.x)<HW+.15&&state==='rally'){b.v.z*=-.25;b.v.x*=.3;b.p.z=pz>0?.01:-.01;snd(200,.1,'sawtooth',.12);award(opp(lastHitter));}
+if(b.p.y<=R){b.p.y=R;b.v.y=-b.v.y*.6;b.v.x*=.8;b.v.z*=.8;if(Math.abs(b.v.y)>.3)snd(300,.06,'sine',.1);onFloor();}
+if(b.v.length()>13)b.v.setLength(13);}
+// input updates
+let presenting=false,nx=.5,ny=.6;
+renderer.domElement.addEventListener('pointermove',e=>{nx=e.clientX/innerWidth;ny=e.clientY/innerHeight;});
+renderer.domElement.addEventListener('pointerdown',e=>{nx=e.clientX/innerWidth;ny=e.clientY/innerHeight;onTrigger();});
+function updPd(pd,np,dt){if(!pd.init){pd.pos.copy(np);pd.init=true;}tmp2.subVectors(np,pd.pos).divideScalar(dt);pd.vel.lerp(tmp2,.5);pd.pos.copy(np);}
+renderer.xr.addEventListener('sessionstart',()=>{presenting=true;mouseP.mesh.visible=false;document.getElementById('ov').style.display='none';});
+renderer.xr.addEventListener('sessionend',()=>{presenting=false;mouseP.mesh.visible=true;deskCam();document.getElementById('ov').style.display='flex';});
+// loop
+let last=performance.now();
+function loop(now){const dt=clamp((now-last)/1000,.001,.033);last=now;
+rig.updateMatrixWorld(true);
+let pads;
+if(presenting){pads=vrP.filter(p=>p.pm.visible);pads.forEach(p=>{p.c.updateMatrixWorld(true);updPd(p,p.c.localToWorld(new T.Vector3(0,0,-.15)),dt);});}
+else{const ty=ball.live?clamp(ball.p.y,TT+.05,1.3):.95;const np=new T.Vector3((nx-.5)*2.1,mouseP.pos.y+(ty-mouseP.pos.y)*.2,.2+ny*1.3);updPd(mouseP,np,dt);mouseP.mesh.position.copy(mouseP.pos);pads=[mouseP];}
+if(presenting)pads.forEach(p=>{const bs=p.gp&&p.gp.buttons,dn=!!bs&&Array.prototype.some.call(bs,b=>b.pressed);if(dn&&!p.btn)onTrigger();p.btn=dn;});
+timer-=dt;
+if(state==='ready'&&server==='a'&&timer<=0)spawnBall('a');
+else if(state==='point'&&timer<=0)startPoint();
+else if(state==='over')ball.live&&timer<=0&&(ball.live=false,ballM.visible=false,shadow.visible=false);
+updateAI(dt);
+for(let i=0;i<4;i++){stepBall(dt/4);
+if(ball.live&&state==='rally')for(const pd of pads){pd.cd-=dt/4;if(pd.cd<=0&&ball.p.distanceTo(pd.pos)<pd.r){tmp.subVectors(ball.v,pd.vel);tmp2.subVectors(ball.p,pd.pos);if(tmp.dot(tmp2)<0){playerHit(pd);pd.cd=.3;}}}}
+ballM.position.copy(ball.p);
+const over=Math.abs(ball.p.x)<HW&&Math.abs(ball.p.z)<HL&&ball.p.y>TT;shadow.visible=ball.live&&over;shadow.position.set(ball.p.x,TT+.003,ball.p.z);
+renderer.render(scene,camera);}
+renderer.setAnimationLoop(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+// UI
+document.querySelectorAll('#dif button').forEach(b=>b.onclick=()=>{diff=b.dataset.d;document.querySelectorAll('#dif button').forEach(x=>x.classList.toggle('on',x===b));drawHUD();});
+document.getElementById('pv').onclick=()=>{initAudio();document.getElementById('ov').style.display='none';if(state!=='ready'||score.p+score.a)resetGame();};
+const vrB=document.getElementById('vr');
+const noteEl=document.getElementById('note'),inFrame=window.self!==window.top;
+if(!navigator.xr){noteEl.textContent='این مرورگر WebXR ندارد'+(inFrame?' یا صفحه داخل قاب (iframe) باز شده؛ لینک را مستقیم و تمام‌صفحه باز کن.':'. باید از Meta Quest Browser استفاده کنی.');}
+else{navigator.xr.isSessionSupported('immersive-vr').then(ok=>{noteEl.textContent=ok?'آماده! دسته‌ها را روشن کن و دکمه بالا را بزن.':'مرورگر می‌گوید VR در دسترس نیست'+(inFrame?' (صفحه داخل قاب باز شده).':'.');}).catch(e=>{noteEl.textContent='خطا: '+e.message;});}
+vrB.onclick=async()=>{initAudio();try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});renderer.xr.setSession(s);}catch(e){document.getElementById('note').textContent='ورود به VR ممکن نشد: '+e.message;}};
+resetGame();
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
